@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Jeopardy - Player</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    body {
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .player-container {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .player-header {
+      padding: 20px;
+      text-align: center;
+      background: rgba(0,0,0,0.2);
+    }
+    .your-score {
+      font-size: 2.5rem;
+      font-weight: bold;
+      color: var(--jeopardy-gold);
+    }
+    .your-score.negative {
+      color: var(--danger);
+    }
+    .clue-display {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      text-align: center;
+    }
+    .clue-info {
+      margin-bottom: 20px;
+    }
+    .clue-info .category {
+      color: var(--jeopardy-gold);
+      font-size: 1.2rem;
+      text-transform: uppercase;
+    }
+    .clue-info .value {
+      font-size: 1.5rem;
+      margin-top: 8px;
+    }
+    .status-message {
+      font-size: 1.5rem;
+      color: rgba(255,255,255,0.7);
+    }
+    .buzzer-section {
+      padding: 30px;
+      display: flex;
+      justify-content: center;
+    }
+    .final-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+    }
+    .vibrate {
+      animation: vibrate 0.1s linear;
+    }
+    @keyframes vibrate {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- Join Screen -->
+  <div id="join-screen" class="join-screen">
+    <h1>JEOPARDY!</h1>
+    <p class="subtitle">Enter the game code to join</p>
+
+    <div class="card">
+      <div class="form-group">
+        <label>Game Code</label>
+        <input type="text" id="game-code" class="code-input" maxlength="4"
+               placeholder="XXXX" autocomplete="off" autocapitalize="characters">
+      </div>
+      <div class="form-group">
+        <label>Your Name</label>
+        <input type="text" id="player-name" maxlength="20" placeholder="Enter your name">
+      </div>
+      <button class="btn btn-gold btn-lg" style="width: 100%;" onclick="joinGame()">Join Game</button>
+      <p id="join-error" style="color: var(--danger); margin-top: 16px; display: none;"></p>
+    </div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="game-screen" class="player-container hidden">
+    <!-- Header with score -->
+    <div class="player-header">
+      <div id="player-name-display" style="font-size: 1.2rem; margin-bottom: 8px;"></div>
+      <div class="your-score" id="your-score">$0</div>
+    </div>
+
+    <!-- Waiting for game to start -->
+    <div id="lobby-view" class="clue-display">
+      <div class="waiting-screen">
+        <div class="waiting-icon">⏳</div>
+        <h2>You're In!</h2>
+        <p class="waiting-message">Waiting for the host to start the game...</p>
+      </div>
+    </div>
+
+    <!-- Playing view -->
+    <div id="playing-view" class="hidden">
+      <div class="clue-display">
+        <div id="clue-info" class="clue-info hidden">
+          <div class="category" id="current-category"></div>
+          <div class="value" id="current-value"></div>
+        </div>
+        <div id="status-text" class="status-message">Watch the board!</div>
+      </div>
+
+      <div class="buzzer-section">
+        <button class="buzzer-button inactive" id="buzzer-btn" disabled>
+          BUZZ
+        </button>
+      </div>
+    </div>
+
+    <!-- Final Jeopardy view -->
+    <div id="final-view" class="final-section hidden">
+      <!-- Wager Phase -->
+      <div id="wager-phase">
+        <h2 class="text-center text-gold">Final Jeopardy</h2>
+        <p id="final-category-text" class="text-center" style="font-size: 1.3rem; margin: 20px 0;"></p>
+        <p class="text-center" style="color: rgba(255,255,255,0.6); margin-bottom: 20px;">
+          Enter your wager (max: your current score)
+        </p>
+        <div class="form-group">
+          <input type="number" id="wager-input" class="wager-input" min="0" placeholder="$0">
+        </div>
+        <button class="btn btn-gold btn-lg" style="width: 100%;" onclick="submitWager()">Submit Wager</button>
+      </div>
+
+      <!-- Answer Phase -->
+      <div id="answer-phase" class="hidden">
+        <h2 class="text-center text-gold">Final Jeopardy</h2>
+        <p id="final-clue-text" class="text-center" style="font-size: 1.2rem; margin: 20px 0;"></p>
+        <div class="form-group">
+          <label>Your Answer</label>
+          <input type="text" id="final-answer-input" class="answer-input" placeholder="What is...">
+        </div>
+        <button class="btn btn-gold btn-lg" style="width: 100%;" onclick="submitFinalAnswer()">Submit Answer</button>
+      </div>
+
+      <!-- Waiting for results -->
+      <div id="result-phase" class="hidden text-center">
+        <div class="waiting-icon">✓</div>
+        <h2>Answer Submitted!</h2>
+        <p class="waiting-message">Waiting for results...</p>
+      </div>
+    </div>
+
+    <!-- Game ended view -->
+    <div id="ended-view" class="clue-display hidden">
+      <div class="waiting-screen">
+        <div class="waiting-icon">🎉</div>
+        <h2>Game Over!</h2>
+        <p class="waiting-message">Thanks for playing!</p>
+        <p style="font-size: 1.5rem; margin-top: 20px;">Your Final Score</p>
+        <p class="your-score" id="final-score">$0</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let socket = null;
+    let playerId = null;
+    let playerName = '';
+    let gameCode = '';
+    let myScore = 0;
+    let buzzerEnabled = false;
+
+    // Auto-uppercase game code
+    document.getElementById('game-code').addEventListener('input', (e) => {
+      e.target.value = e.target.value.toUpperCase();
+    });
+
+    // Enter key to join
+    document.getElementById('player-name').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') joinGame();
+    });
+
+    function joinGame() {
+      gameCode = document.getElementById('game-code').value.trim().toUpperCase();
+      playerName = document.getElementById('player-name').value.trim();
+
+      if (gameCode.length !== 4) {
+        showError('Please enter a 4-letter game code');
+        return;
+      }
+      if (!playerName) {
+        showError('Please enter your name');
+        return;
+      }
+
+      connectSocket();
+    }
+
+    function showError(msg) {
+      const err = document.getElementById('join-error');
+      err.textContent = msg;
+      err.style.display = 'block';
+    }
+
+    function connectSocket() {
+      socket = io();
+
+      socket.on('connect', () => {
+        socket.emit('player:join', { code: gameCode, name: playerName });
+      });
+
+      socket.on('player:joined', ({ playerId: id, name, gameState }) => {
+        playerId = id;
+        playerName = name;
+        document.getElementById('player-name-display').textContent = name;
+
+        document.getElementById('join-screen').classList.add('hidden');
+        document.getElementById('game-screen').classList.remove('hidden');
+
+        if (gameState === 'playing') {
+          showPlayingView();
+        } else if (gameState === 'finalJeopardy') {
+          showFinalView();
+        }
+      });
+
+      socket.on('error', ({ message }) => {
+        showError(message);
+      });
+
+      socket.on('players:update', (players) => {
+        const me = players.find(p => p.id === playerId);
+        if (me) {
+          myScore = me.score;
+          updateScore();
+        }
+      });
+
+      socket.on('game:started', () => {
+        showPlayingView();
+      });
+
+      socket.on('player:clueSelected', ({ category, value, isDailyDouble }) => {
+        document.getElementById('clue-info').classList.remove('hidden');
+        document.getElementById('current-category').textContent = category;
+        document.getElementById('current-value').textContent = '$' + value;
+        document.getElementById('status-text').textContent = isDailyDouble ? 'DAILY DOUBLE!' : 'Get ready...';
+        disableBuzzer();
+      });
+
+      socket.on('buzzer:open', () => {
+        enableBuzzer();
+      });
+
+      socket.on('buzzer:closed', ({ winnerId }) => {
+        disableBuzzer();
+        if (winnerId === playerId) {
+          document.getElementById('status-text').textContent = 'YOU BUZZED IN!';
+          document.getElementById('buzzer-btn').classList.add('success');
+          vibrate();
+        } else {
+          document.getElementById('status-text').textContent = 'Someone else buzzed first';
+        }
+      });
+
+      socket.on('player:clueComplete', () => {
+        document.getElementById('clue-info').classList.add('hidden');
+        document.getElementById('status-text').textContent = 'Watch the board!';
+        disableBuzzer();
+        document.getElementById('buzzer-btn').classList.remove('success');
+      });
+
+      socket.on('player:roundChanged', ({ round }) => {
+        document.getElementById('status-text').textContent = 'Round ' + (round + 1) + '!';
+      });
+
+      socket.on('player:finalWager', ({ category }) => {
+        showFinalView();
+        document.getElementById('final-category-text').textContent = category;
+        // Set max wager
+        document.getElementById('wager-input').max = Math.max(myScore, 0);
+      });
+
+      socket.on('player:wagerAccepted', () => {
+        // Wager accepted, wait for clue
+      });
+
+      socket.on('player:finalClue', ({ clue }) => {
+        document.getElementById('wager-phase').classList.add('hidden');
+        document.getElementById('answer-phase').classList.remove('hidden');
+        document.getElementById('final-clue-text').textContent = clue;
+      });
+
+      socket.on('player:answerAccepted', () => {
+        document.getElementById('answer-phase').classList.add('hidden');
+        document.getElementById('result-phase').classList.remove('hidden');
+      });
+
+      socket.on('player:gameEnded', () => {
+        showEndedView();
+      });
+
+      socket.on('disconnect', () => {
+        document.getElementById('status-text').textContent = 'Disconnected! Reconnecting...';
+      });
+
+      socket.on('reconnect', () => {
+        socket.emit('player:join', { code: gameCode, name: playerName });
+      });
+    }
+
+    function showPlayingView() {
+      document.getElementById('lobby-view').classList.add('hidden');
+      document.getElementById('playing-view').classList.remove('hidden');
+      document.getElementById('final-view').classList.add('hidden');
+      document.getElementById('ended-view').classList.add('hidden');
+    }
+
+    function showFinalView() {
+      document.getElementById('lobby-view').classList.add('hidden');
+      document.getElementById('playing-view').classList.add('hidden');
+      document.getElementById('final-view').classList.remove('hidden');
+      document.getElementById('ended-view').classList.add('hidden');
+      document.getElementById('wager-phase').classList.remove('hidden');
+      document.getElementById('answer-phase').classList.add('hidden');
+      document.getElementById('result-phase').classList.add('hidden');
+    }
+
+    function showEndedView() {
+      document.getElementById('lobby-view').classList.add('hidden');
+      document.getElementById('playing-view').classList.add('hidden');
+      document.getElementById('final-view').classList.add('hidden');
+      document.getElementById('ended-view').classList.remove('hidden');
+      document.getElementById('final-score').textContent = '$' + myScore.toLocaleString();
+      document.getElementById('final-score').classList.toggle('negative', myScore < 0);
+    }
+
+    function updateScore() {
+      const scoreEl = document.getElementById('your-score');
+      scoreEl.textContent = '$' + myScore.toLocaleString();
+      scoreEl.classList.toggle('negative', myScore < 0);
+    }
+
+    function enableBuzzer() {
+      buzzerEnabled = true;
+      const btn = document.getElementById('buzzer-btn');
+      btn.classList.remove('inactive');
+      btn.classList.add('active');
+      btn.disabled = false;
+      document.getElementById('status-text').textContent = 'BUZZ NOW!';
+      vibrate();
+    }
+
+    function disableBuzzer() {
+      buzzerEnabled = false;
+      const btn = document.getElementById('buzzer-btn');
+      btn.classList.add('inactive');
+      btn.classList.remove('active');
+      btn.disabled = true;
+    }
+
+    // Buzzer button
+    document.getElementById('buzzer-btn').addEventListener('click', () => {
+      if (buzzerEnabled) {
+        socket.emit('player:buzz', gameCode);
+        disableBuzzer();
+      }
+    });
+
+    // Also allow spacebar to buzz
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && buzzerEnabled) {
+        e.preventDefault();
+        socket.emit('player:buzz', gameCode);
+        disableBuzzer();
+      }
+    });
+
+    function submitWager() {
+      const wager = parseInt(document.getElementById('wager-input').value) || 0;
+      const maxWager = Math.max(myScore, 0);
+      const validWager = Math.min(Math.max(0, wager), maxWager);
+      socket.emit('player:submitWager', { code: gameCode, wager: validWager });
+    }
+
+    function submitFinalAnswer() {
+      const answer = document.getElementById('final-answer-input').value.trim();
+      socket.emit('player:submitFinalAnswer', { code: gameCode, answer });
+    }
+
+    function vibrate() {
+      if (navigator.vibrate) {
+        navigator.vibrate(100);
+      }
+    }
+  </script>
+</body>
+</html>

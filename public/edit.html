@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeopardy - Edit Game</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .save-indicator {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: var(--success);
+      color: white;
+      padding: 10px 20px;
+      border-radius: 8px;
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 1000;
+    }
+    .save-indicator.show {
+      opacity: 1;
+    }
+    .category-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .category-card {
+      background: rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="save-indicator" id="save-indicator">Saved!</div>
+
+  <div class="container">
+    <!-- Header -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
+      <div>
+        <a href="/host" class="btn btn-outline btn-sm" style="margin-bottom: 8px;">← Back to Host</a>
+        <h1 class="text-gold" style="margin: 0;" id="game-title">Edit Game</h1>
+      </div>
+      <button class="btn btn-gold" onclick="saveGame()">Save Changes</button>
+    </div>
+
+    <!-- Game Name -->
+    <div class="card">
+      <div class="form-group">
+        <label>Game Name</label>
+        <input type="text" id="game-name" placeholder="Enter game name" onchange="markDirty()">
+      </div>
+    </div>
+
+    <!-- Round Tabs -->
+    <div class="edit-tabs" id="round-tabs">
+      <button class="tab-btn active" onclick="switchRound(0)">Jeopardy</button>
+      <button class="tab-btn" onclick="switchRound(1)">Double Jeopardy</button>
+      <button class="tab-btn" onclick="switchTab('final')">Final Jeopardy</button>
+    </div>
+
+    <!-- Round Editor -->
+    <div id="round-editor">
+      <div class="category-grid" id="categories-container"></div>
+    </div>
+
+    <!-- Final Jeopardy Editor -->
+    <div id="final-editor" class="hidden">
+      <div class="card">
+        <h3>Final Jeopardy</h3>
+        <div class="form-group mt-20">
+          <label>Category</label>
+          <input type="text" id="final-category" placeholder="Category name" onchange="markDirty()">
+        </div>
+        <div class="form-group">
+          <label>Clue</label>
+          <textarea id="final-clue" rows="3" placeholder="Enter the final clue" onchange="markDirty()"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Answer</label>
+          <input type="text" id="final-answer" placeholder="What is..." onchange="markDirty()">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let game = null;
+    let currentRound = 0;
+    let currentTab = 'round';
+    let isDirty = false;
+    let saveTimeout = null;
+
+    // Get game ID from URL
+    const gameId = window.location.pathname.split('/').pop();
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', loadGame);
+
+    async function loadGame() {
+      const res = await fetch(`/api/games/${gameId}`);
+      if (!res.ok) {
+        alert('Game not found');
+        window.location.href = '/host';
+        return;
+      }
+      game = await res.json();
+      document.getElementById('game-name').value = game.name;
+      document.getElementById('game-title').textContent = game.name;
+      renderRound();
+      renderFinal();
+    }
+
+    function switchRound(roundIndex) {
+      currentRound = roundIndex;
+      currentTab = 'round';
+      updateTabs();
+      document.getElementById('round-editor').classList.remove('hidden');
+      document.getElementById('final-editor').classList.add('hidden');
+      renderRound();
+    }
+
+    function switchTab(tab) {
+      if (tab === 'final') {
+        currentTab = 'final';
+        updateTabs();
+        document.getElementById('round-editor').classList.add('hidden');
+        document.getElementById('final-editor').classList.remove('hidden');
+      }
+    }
+
+    function updateTabs() {
+      const tabs = document.querySelectorAll('.tab-btn');
+      tabs.forEach((tab, i) => {
+        if (currentTab === 'final' && i === 2) {
+          tab.classList.add('active');
+        } else if (currentTab === 'round' && i === currentRound) {
+          tab.classList.add('active');
+        } else {
+          tab.classList.remove('active');
+        }
+      });
+    }
+
+    function renderRound() {
+      const round = game.rounds[currentRound];
+      const container = document.getElementById('categories-container');
+
+      container.innerHTML = round.categories.map((category, catIndex) => `
+        <div class="category-card">
+          <div class="form-group">
+            <label>Category ${catIndex + 1}</label>
+            <input type="text" value="${escapeHtml(category.name)}"
+                   onchange="updateCategory(${catIndex}, this.value)"
+                   placeholder="Category name">
+          </div>
+
+          ${category.clues.map((clue, clueIndex) => `
+            <div class="clue-edit">
+              <div class="clue-header">
+                <strong>$${clue.value}</strong>
+                <div class="daily-double-toggle">
+                  <input type="checkbox" id="dd-${catIndex}-${clueIndex}"
+                         ${clue.isDailyDouble ? 'checked' : ''}
+                         onchange="toggleDailyDouble(${catIndex}, ${clueIndex}, this.checked)">
+                  <label for="dd-${catIndex}-${clueIndex}" style="margin: 0; color: var(--jeopardy-gold);">Daily Double</label>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 8px;">
+                <input type="text" value="${escapeHtml(clue.clue)}"
+                       onchange="updateClue(${catIndex}, ${clueIndex}, 'clue', this.value)"
+                       placeholder="Enter clue">
+              </div>
+              <div class="form-group" style="margin-bottom: 0;">
+                <input type="text" value="${escapeHtml(clue.answer)}"
+                       onchange="updateClue(${catIndex}, ${clueIndex}, 'answer', this.value)"
+                       placeholder="What is...">
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('');
+    }
+
+    function renderFinal() {
+      document.getElementById('final-category').value = game.finalJeopardy.category;
+      document.getElementById('final-clue').value = game.finalJeopardy.clue;
+      document.getElementById('final-answer').value = game.finalJeopardy.answer;
+    }
+
+    function updateCategory(catIndex, value) {
+      game.rounds[currentRound].categories[catIndex].name = value;
+      markDirty();
+    }
+
+    function updateClue(catIndex, clueIndex, field, value) {
+      game.rounds[currentRound].categories[catIndex].clues[clueIndex][field] = value;
+      markDirty();
+    }
+
+    function toggleDailyDouble(catIndex, clueIndex, checked) {
+      game.rounds[currentRound].categories[catIndex].clues[clueIndex].isDailyDouble = checked;
+      markDirty();
+    }
+
+    function markDirty() {
+      isDirty = true;
+      // Update game name
+      game.name = document.getElementById('game-name').value;
+      document.getElementById('game-title').textContent = game.name;
+
+      // Update final jeopardy
+      game.finalJeopardy.category = document.getElementById('final-category').value;
+      game.finalJeopardy.clue = document.getElementById('final-clue').value;
+      game.finalJeopardy.answer = document.getElementById('final-answer').value;
+
+      // Auto-save after 1 second of inactivity
+      clearTimeout(saveTimeout);
+      saveTimeout = setTimeout(saveGame, 1000);
+    }
+
+    async function saveGame() {
+      if (!isDirty && !document.activeElement.value) return;
+
+      // Get latest values
+      game.name = document.getElementById('game-name').value;
+      game.finalJeopardy.category = document.getElementById('final-category').value;
+      game.finalJeopardy.clue = document.getElementById('final-clue').value;
+      game.finalJeopardy.answer = document.getElementById('final-answer').value;
+
+      try {
+        await fetch(`/api/games/${gameId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(game)
+        });
+
+        isDirty = false;
+        showSaveIndicator();
+      } catch (e) {
+        console.error('Save failed:', e);
+        alert('Failed to save. Please try again.');
+      }
+    }
+
+    function showSaveIndicator() {
+      const indicator = document.getElementById('save-indicator');
+      indicator.classList.add('show');
+      setTimeout(() => indicator.classList.remove('show'), 2000);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    }
+
+    // Warn before leaving with unsaved changes
+    window.addEventListener('beforeunload', (e) => {
+      if (isDirty) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  </script>
+</body>
+</html>
