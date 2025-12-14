@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeopardy - Home</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="container">
+    <div class="text-center mb-20">
+      <h1 class="text-gold">JEOPARDY!</h1>
+      <p>Multiplayer Trivia Game</p>
+    </div>
+
+    <div class="card">
+      <div class="text-center">
+        <h2>Choose Your Role</h2>
+        <p style="color: rgba(255,255,255,0.6); margin-bottom: 30px;">Are you hosting or playing?</p>
+
+        <div style="display: flex; flex-direction: column; gap: 16px; max-width: 300px; margin: 0 auto;">
+          <a href="/host" class="btn btn-gold btn-lg">Host a Game</a>
+          <a href="/play" class="btn btn-primary btn-lg">Join as Player</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom: 16px;">How It Works</h3>
+      <div style="display: grid; gap: 16px;">
+        <div style="display: flex; gap: 16px; align-items: flex-start;">
+          <div style="background: var(--jeopardy-gold); color: #1a1a2e; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0;">1</div>
+          <div>
+            <strong>Create Your Game</strong>
+            <p style="color: rgba(255,255,255,0.6); font-size: 14px;">Host creates categories and clues through an easy editor</p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 16px; align-items: flex-start;">
+          <div style="background: var(--jeopardy-gold); color: #1a1a2e; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0;">2</div>
+          <div>
+            <strong>Share the Code</strong>
+            <p style="color: rgba(255,255,255,0.6); font-size: 14px;">Players join using a 4-letter game code on their phones</p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 16px; align-items: flex-start;">
+          <div style="background: var(--jeopardy-gold); color: #1a1a2e; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; flex-shrink: 0;">3</div>
+          <div>
+            <strong>Play!</strong>
+            <p style="color: rgba(255,255,255,0.6); font-size: 14px;">Display the board on a TV, players buzz in from their phones</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
