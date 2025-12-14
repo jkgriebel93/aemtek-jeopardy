@@ -597,7 +597,7 @@ app.get('/edit/:id', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'edit.html'));
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8080;
 server.listen(PORT, () => {
   console.log(`Jeopardy server running on http://localhost:${PORT}`);
   console.log(`\nQuick Start:`);
