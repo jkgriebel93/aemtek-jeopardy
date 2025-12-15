@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
+const OpenAI = require('openai');
 
 const app = express();
 const server = http.createServer(app);
@@ -141,6 +142,175 @@ app.delete('/api/games/:id', (req, res) => {
   delete savedGames[req.params.id];
   saveGames(savedGames);
   res.json({ success: true });
+});
+
+// Generate clues using AI
+app.post('/api/generate-clues', async (req, res) => {
+  const { apiKey, categories, round, difficulty } = req.body;
+
+  if (!apiKey) {
+    return res.status(400).json({ error: 'API key is required' });
+  }
+
+  if (!categories || !Array.isArray(categories) || categories.length === 0) {
+    return res.status(400).json({ error: 'Categories are required' });
+  }
+
+  try {
+    const openai = new OpenAI({ apiKey });
+
+    // Determine point values based on round
+    const values = round === 1
+      ? [400, 800, 1200, 1600, 2000]  // Double Jeopardy
+      : [200, 400, 600, 800, 1000];    // Regular Jeopardy
+
+    const difficultyDesc = difficulty || 'moderate';
+
+    const prompt = `You are a Jeopardy game clue writer. Generate clues for the following categories.
+For each category, create exactly 5 clues with increasing difficulty corresponding to point values: ${values.join(', ')}.
+
+IMPORTANT RULES:
+1. Clues should be written as statements (answers), and the "answer" field should be in the form of a question ("What is...", "Who is...", etc.)
+2. Lower point values should have easier clues, higher values should be harder
+3. Clues should be factually accurate and interesting
+4. Keep clues concise but informative (1-2 sentences max)
+5. Difficulty level for this game: ${difficultyDesc}
+
+Categories to generate clues for:
+${categories.map((cat, i) => `${i + 1}. ${cat}`).join('\n')}
+
+Respond with a JSON object in this exact format:
+{
+  "categories": [
+    {
+      "name": "Category Name",
+      "clues": [
+        { "value": ${values[0]}, "clue": "The clue statement", "answer": "What is the answer?" },
+        { "value": ${values[1]}, "clue": "The clue statement", "answer": "What is the answer?" },
+        { "value": ${values[2]}, "clue": "The clue statement", "answer": "What is the answer?" },
+        { "value": ${values[3]}, "clue": "The clue statement", "answer": "What is the answer?" },
+        { "value": ${values[4]}, "clue": "The clue statement", "answer": "What is the answer?" }
+      ]
+    }
+  ]
+}
+
+Only respond with valid JSON, no additional text.`;
+
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that generates Jeopardy-style trivia clues. Always respond with valid JSON only.' },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.8,
+      max_tokens: 4000
+    });
+
+    const responseText = completion.choices[0].message.content.trim();
+
+    // Parse the JSON response
+    let generatedData;
+    try {
+      // Remove potential markdown code blocks
+      const jsonText = responseText.replace(/```json\n?|\n?```/g, '').trim();
+      generatedData = JSON.parse(jsonText);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', responseText);
+      return res.status(500).json({ error: 'Failed to parse AI response. Please try again.' });
+    }
+
+    // Add isDailyDouble: false to all clues
+    if (generatedData.categories) {
+      generatedData.categories = generatedData.categories.map(cat => ({
+        ...cat,
+        clues: cat.clues.map(clue => ({
+          ...clue,
+          isDailyDouble: false
+        }))
+      }));
+    }
+
+    res.json(generatedData);
+  } catch (error) {
+    console.error('AI generation error:', error);
+    if (error.status === 401) {
+      return res.status(401).json({ error: 'Invalid API key' });
+    }
+    if (error.status === 429) {
+      return res.status(429).json({ error: 'Rate limit exceeded. Please try again later.' });
+    }
+    res.status(500).json({ error: error.message || 'Failed to generate clues' });
+  }
+});
+
+// Generate Final Jeopardy using AI
+app.post('/api/generate-final', async (req, res) => {
+  const { apiKey, category, difficulty } = req.body;
+
+  if (!apiKey) {
+    return res.status(400).json({ error: 'API key is required' });
+  }
+
+  if (!category) {
+    return res.status(400).json({ error: 'Category is required' });
+  }
+
+  try {
+    const openai = new OpenAI({ apiKey });
+    const difficultyDesc = difficulty || 'challenging';
+
+    const prompt = `Generate a Final Jeopardy clue for the category: "${category}"
+
+The difficulty should be: ${difficultyDesc}
+
+IMPORTANT RULES:
+1. The clue should be written as a statement
+2. The answer should be in question form ("What is...", "Who is...", etc.)
+3. Final Jeopardy clues should be more challenging and often require connecting multiple pieces of knowledge
+4. Keep the clue to 1-3 sentences
+
+Respond with a JSON object in this exact format:
+{
+  "category": "${category}",
+  "clue": "The Final Jeopardy clue statement",
+  "answer": "What is the answer?"
+}
+
+Only respond with valid JSON, no additional text.`;
+
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: 'You are a helpful assistant that generates Jeopardy-style trivia clues. Always respond with valid JSON only.' },
+        { role: 'user', content: prompt }
+      ],
+      temperature: 0.8,
+      max_tokens: 500
+    });
+
+    const responseText = completion.choices[0].message.content.trim();
+
+    let generatedData;
+    try {
+      const jsonText = responseText.replace(/```json\n?|\n?```/g, '').trim();
+      generatedData = JSON.parse(jsonText);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', responseText);
+      return res.status(500).json({ error: 'Failed to parse AI response. Please try again.' });
+    }
+
+    res.json(generatedData);
+  } catch (error) {
+    console.error('AI generation error:', error);
+    if (error.status === 401) {
+      return res.status(401).json({ error: 'Invalid API key' });
+    }
+    if (error.status === 429) {
+      return res.status(429).json({ error: 'Rate limit exceeded. Please try again later.' });
+    }
+    res.status(500).json({ error: error.message || 'Failed to generate clue' });
+  }
 });
 
 // Start a game session
