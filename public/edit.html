@@ -31,6 +31,155 @@
       border-radius: 12px;
       padding: 20px;
     }
+    /* Modal Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.3s, visibility 0.3s;
+    }
+    .modal-overlay.show {
+      opacity: 1;
+      visibility: visible;
+    }
+    .modal {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      border-radius: 16px;
+      padding: 32px;
+      max-width: 600px;
+      width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    .modal-header h2 {
+      color: var(--jeopardy-gold);
+      margin: 0;
+    }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 28px;
+      cursor: pointer;
+      padding: 0;
+      line-height: 1;
+    }
+    .modal-close:hover {
+      color: white;
+    }
+    .generate-options {
+      display: grid;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .option-group {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .option-btn {
+      padding: 10px 20px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 2px solid transparent;
+      border-radius: 8px;
+      color: white;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .option-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .option-btn.selected {
+      border-color: var(--jeopardy-gold);
+      background: rgba(212, 175, 55, 0.2);
+    }
+    .category-inputs {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .category-input-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .category-input-row input {
+      flex: 1;
+    }
+    .category-input-row .category-num {
+      color: var(--jeopardy-gold);
+      font-weight: bold;
+      min-width: 24px;
+    }
+    .generate-btn-container {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+    }
+    .loading-spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(255,255,255,0.3);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s ease-in-out infinite;
+      margin-right: 8px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .error-message {
+      background: rgba(220, 53, 69, 0.2);
+      border: 1px solid var(--danger);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      color: #ff6b7a;
+    }
+    .success-message {
+      background: rgba(40, 167, 69, 0.2);
+      border: 1px solid var(--success);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      color: #5fd27a;
+    }
+    .api-key-note {
+      font-size: 0.85rem;
+      color: rgba(255, 255, 255, 0.5);
+      margin-top: 8px;
+    }
+    .btn-generate {
+      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+      color: white;
+    }
+    .btn-generate:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(139, 92, 246, 0.4);
+    }
+    .header-buttons {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
   </style>
 </head>
 <body>
@@ -43,7 +192,10 @@
         <a href="/host" class="btn btn-outline btn-sm" style="margin-bottom: 8px;">← Back to Host</a>
         <h1 class="text-gold" style="margin: 0;" id="game-title">Edit Game</h1>
       </div>
-      <button class="btn btn-gold" onclick="saveGame()">Save Changes</button>
+      <div class="header-buttons">
+        <button class="btn btn-generate" onclick="openGenerateModal()">✨ Auto-Generate Clues</button>
+        <button class="btn btn-gold" onclick="saveGame()">Save Changes</button>
+      </div>
     </div>
 
     <!-- Game Name -->
@@ -82,6 +234,102 @@
           <label>Answer</label>
           <input type="text" id="final-answer" placeholder="What is..." onchange="markDirty()">
         </div>
+        <button class="btn btn-generate btn-sm" onclick="openFinalGenerateModal()" style="margin-top: 12px;">
+          ✨ Generate Final Jeopardy
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auto-Generate Modal -->
+  <div class="modal-overlay" id="generate-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Auto-Generate Clues</h2>
+        <button class="modal-close" onclick="closeGenerateModal()">&times;</button>
+      </div>
+
+      <div id="generate-error" class="error-message hidden"></div>
+      <div id="generate-success" class="success-message hidden"></div>
+
+      <div class="form-group">
+        <label>OpenAI API Key</label>
+        <input type="password" id="api-key" placeholder="sk-...">
+        <p class="api-key-note">Your API key is sent directly to OpenAI and is not stored on our servers.</p>
+      </div>
+
+      <div class="generate-options">
+        <div class="form-group">
+          <label>Generate For</label>
+          <div class="option-group" id="round-select">
+            <button class="option-btn selected" data-value="current" onclick="selectRoundOption(this)">Current Round</button>
+            <button class="option-btn" data-value="all" onclick="selectRoundOption(this)">All Rounds</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Difficulty</label>
+          <div class="option-group" id="difficulty-select">
+            <button class="option-btn" data-value="easy" onclick="selectDifficultyOption(this)">Easy</button>
+            <button class="option-btn selected" data-value="moderate" onclick="selectDifficultyOption(this)">Moderate</button>
+            <button class="option-btn" data-value="hard" onclick="selectDifficultyOption(this)">Hard</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Category Names (enter topics for clue generation)</label>
+        <div class="category-inputs" id="category-inputs"></div>
+        <button class="btn btn-outline btn-sm" onclick="populateFromExisting()">
+          Use Existing Category Names
+        </button>
+      </div>
+
+      <div class="generate-btn-container">
+        <button class="btn btn-outline" onclick="closeGenerateModal()">Cancel</button>
+        <button class="btn btn-generate" id="generate-btn" onclick="generateClues()">
+          Generate Clues
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Final Jeopardy Generate Modal -->
+  <div class="modal-overlay" id="final-generate-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Generate Final Jeopardy</h2>
+        <button class="modal-close" onclick="closeFinalGenerateModal()">&times;</button>
+      </div>
+
+      <div id="final-generate-error" class="error-message hidden"></div>
+      <div id="final-generate-success" class="success-message hidden"></div>
+
+      <div class="form-group">
+        <label>OpenAI API Key</label>
+        <input type="password" id="final-api-key" placeholder="sk-...">
+        <p class="api-key-note">Your API key is sent directly to OpenAI and is not stored on our servers.</p>
+      </div>
+
+      <div class="form-group">
+        <label>Category Name</label>
+        <input type="text" id="final-category-input" placeholder="Enter a category for Final Jeopardy">
+      </div>
+
+      <div class="form-group">
+        <label>Difficulty</label>
+        <div class="option-group" id="final-difficulty-select">
+          <button class="option-btn" data-value="moderate" onclick="selectFinalDifficultyOption(this)">Moderate</button>
+          <button class="option-btn selected" data-value="challenging" onclick="selectFinalDifficultyOption(this)">Challenging</button>
+          <button class="option-btn" data-value="expert" onclick="selectFinalDifficultyOption(this)">Expert</button>
+        </div>
+      </div>
+
+      <div class="generate-btn-container">
+        <button class="btn btn-outline" onclick="closeFinalGenerateModal()">Cancel</button>
+        <button class="btn btn-generate" id="final-generate-btn" onclick="generateFinalJeopardy()">
+          Generate
+        </button>
       </div>
     </div>
   </div>
@@ -262,6 +510,307 @@
       if (isDirty) {
         e.preventDefault();
         e.returnValue = '';
+      }
+    });
+
+    // ============================================
+    // Auto-Generate Clues Functions
+    // ============================================
+
+    let selectedRoundOption = 'current';
+    let selectedDifficulty = 'moderate';
+    let selectedFinalDifficulty = 'challenging';
+
+    function openGenerateModal() {
+      const modal = document.getElementById('generate-modal');
+      modal.classList.add('show');
+      renderCategoryInputs();
+      hideMessages();
+
+      // Try to restore saved API key from sessionStorage
+      const savedKey = sessionStorage.getItem('openai_api_key');
+      if (savedKey) {
+        document.getElementById('api-key').value = savedKey;
+      }
+    }
+
+    function closeGenerateModal() {
+      document.getElementById('generate-modal').classList.remove('show');
+    }
+
+    function openFinalGenerateModal() {
+      const modal = document.getElementById('final-generate-modal');
+      modal.classList.add('show');
+      hideFinalMessages();
+
+      // Pre-fill with existing category if available
+      const existingCategory = document.getElementById('final-category').value;
+      if (existingCategory) {
+        document.getElementById('final-category-input').value = existingCategory;
+      }
+
+      // Try to restore saved API key
+      const savedKey = sessionStorage.getItem('openai_api_key');
+      if (savedKey) {
+        document.getElementById('final-api-key').value = savedKey;
+      }
+    }
+
+    function closeFinalGenerateModal() {
+      document.getElementById('final-generate-modal').classList.remove('show');
+    }
+
+    function selectRoundOption(btn) {
+      document.querySelectorAll('#round-select .option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedRoundOption = btn.dataset.value;
+    }
+
+    function selectDifficultyOption(btn) {
+      document.querySelectorAll('#difficulty-select .option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedDifficulty = btn.dataset.value;
+    }
+
+    function selectFinalDifficultyOption(btn) {
+      document.querySelectorAll('#final-difficulty-select .option-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedFinalDifficulty = btn.dataset.value;
+    }
+
+    function renderCategoryInputs() {
+      const container = document.getElementById('category-inputs');
+      container.innerHTML = '';
+
+      for (let i = 0; i < 6; i++) {
+        const row = document.createElement('div');
+        row.className = 'category-input-row';
+        row.innerHTML = `
+          <span class="category-num">${i + 1}.</span>
+          <input type="text" id="gen-category-${i}" placeholder="Enter category name (e.g., 'World History', 'Pop Music')">
+        `;
+        container.appendChild(row);
+      }
+    }
+
+    function populateFromExisting() {
+      const round = game.rounds[currentRound];
+      for (let i = 0; i < 6; i++) {
+        const input = document.getElementById(`gen-category-${i}`);
+        if (input && round.categories[i]) {
+          input.value = round.categories[i].name;
+        }
+      }
+    }
+
+    function hideMessages() {
+      document.getElementById('generate-error').classList.add('hidden');
+      document.getElementById('generate-success').classList.add('hidden');
+    }
+
+    function hideFinalMessages() {
+      document.getElementById('final-generate-error').classList.add('hidden');
+      document.getElementById('final-generate-success').classList.add('hidden');
+    }
+
+    function showError(message) {
+      const errorEl = document.getElementById('generate-error');
+      errorEl.textContent = message;
+      errorEl.classList.remove('hidden');
+    }
+
+    function showSuccess(message) {
+      const successEl = document.getElementById('generate-success');
+      successEl.textContent = message;
+      successEl.classList.remove('hidden');
+    }
+
+    function showFinalError(message) {
+      const errorEl = document.getElementById('final-generate-error');
+      errorEl.textContent = message;
+      errorEl.classList.remove('hidden');
+    }
+
+    function showFinalSuccess(message) {
+      const successEl = document.getElementById('final-generate-success');
+      successEl.textContent = message;
+      successEl.classList.remove('hidden');
+    }
+
+    async function generateClues() {
+      hideMessages();
+
+      const apiKey = document.getElementById('api-key').value.trim();
+      if (!apiKey) {
+        showError('Please enter your OpenAI API key.');
+        return;
+      }
+
+      // Save API key in session storage for convenience
+      sessionStorage.setItem('openai_api_key', apiKey);
+
+      // Collect category names
+      const categories = [];
+      for (let i = 0; i < 6; i++) {
+        const input = document.getElementById(`gen-category-${i}`);
+        const value = input.value.trim();
+        if (value) {
+          categories.push(value);
+        }
+      }
+
+      if (categories.length === 0) {
+        showError('Please enter at least one category name.');
+        return;
+      }
+
+      const generateBtn = document.getElementById('generate-btn');
+      const originalText = generateBtn.innerHTML;
+      generateBtn.innerHTML = '<span class="loading-spinner"></span>Generating...';
+      generateBtn.disabled = true;
+
+      try {
+        if (selectedRoundOption === 'all') {
+          // Generate for both rounds
+          await generateForRound(0, categories, apiKey);
+          await generateForRound(1, categories, apiKey);
+          showSuccess(`Generated clues for all ${categories.length} categories in both rounds! You can now review and edit them.`);
+        } else {
+          // Generate for current round only
+          await generateForRound(currentRound, categories, apiKey);
+          showSuccess(`Generated clues for ${categories.length} categories! You can now review and edit them.`);
+        }
+
+        renderRound();
+        markDirty();
+
+        // Close modal after a short delay
+        setTimeout(() => {
+          closeGenerateModal();
+        }, 1500);
+      } catch (error) {
+        showError(error.message || 'Failed to generate clues. Please try again.');
+      } finally {
+        generateBtn.innerHTML = originalText;
+        generateBtn.disabled = false;
+      }
+    }
+
+    async function generateForRound(roundIndex, categories, apiKey) {
+      const response = await fetch('/api/generate-clues', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          apiKey,
+          categories,
+          round: roundIndex,
+          difficulty: selectedDifficulty
+        })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to generate clues');
+      }
+
+      const data = await response.json();
+
+      // Update game data with generated clues
+      if (data.categories) {
+        data.categories.forEach((genCat, i) => {
+          if (i < game.rounds[roundIndex].categories.length) {
+            game.rounds[roundIndex].categories[i].name = genCat.name;
+            game.rounds[roundIndex].categories[i].clues = genCat.clues;
+          }
+        });
+      }
+    }
+
+    async function generateFinalJeopardy() {
+      hideFinalMessages();
+
+      const apiKey = document.getElementById('final-api-key').value.trim();
+      if (!apiKey) {
+        showFinalError('Please enter your OpenAI API key.');
+        return;
+      }
+
+      const category = document.getElementById('final-category-input').value.trim();
+      if (!category) {
+        showFinalError('Please enter a category name.');
+        return;
+      }
+
+      // Save API key in session storage
+      sessionStorage.setItem('openai_api_key', apiKey);
+
+      const generateBtn = document.getElementById('final-generate-btn');
+      const originalText = generateBtn.innerHTML;
+      generateBtn.innerHTML = '<span class="loading-spinner"></span>Generating...';
+      generateBtn.disabled = true;
+
+      try {
+        const response = await fetch('/api/generate-final', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            apiKey,
+            category,
+            difficulty: selectedFinalDifficulty
+          })
+        });
+
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.error || 'Failed to generate Final Jeopardy');
+        }
+
+        const data = await response.json();
+
+        // Update the Final Jeopardy fields
+        document.getElementById('final-category').value = data.category;
+        document.getElementById('final-clue').value = data.clue;
+        document.getElementById('final-answer').value = data.answer;
+
+        // Update game object
+        game.finalJeopardy.category = data.category;
+        game.finalJeopardy.clue = data.clue;
+        game.finalJeopardy.answer = data.answer;
+
+        markDirty();
+
+        showFinalSuccess('Generated Final Jeopardy! You can now review and edit it.');
+
+        // Close modal after a short delay
+        setTimeout(() => {
+          closeFinalGenerateModal();
+        }, 1500);
+      } catch (error) {
+        showFinalError(error.message || 'Failed to generate Final Jeopardy. Please try again.');
+      } finally {
+        generateBtn.innerHTML = originalText;
+        generateBtn.disabled = false;
+      }
+    }
+
+    // Close modals when clicking outside
+    document.getElementById('generate-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'generate-modal') {
+        closeGenerateModal();
+      }
+    });
+
+    document.getElementById('final-generate-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'final-generate-modal') {
+        closeFinalGenerateModal();
+      }
+    });
+
+    // Close modals with Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeGenerateModal();
+        closeFinalGenerateModal();
       }
     });
   </script>
